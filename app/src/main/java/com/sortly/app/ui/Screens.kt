@@ -1,5 +1,6 @@
 package com.sortly.app.ui
 
+import com.sortly.app.core.OtpExtractor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.*
 import androidx.compose.foundation.lazy.*
@@ -89,7 +90,7 @@ fun ConversationListScreen(
                     Text("organize your sms, effortlessly", color = c0.onSurfaceVariant)
                 }
                 IconButton(onClick = { searching = !searching; query = "" }) { Icon(Icons.Rounded.Search, "Search") }
-                ThemeSwitch()
+                SettingsButton()
                 IconButton(onClick = onMarkAllRead) { Icon(Icons.Rounded.DoneAll, "Mark all read") }
             }
             if (searching) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -123,7 +124,7 @@ fun ConversationListScreen(
                 Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { cat ->
                         val (icon, color) = look(cat)
-                        Card(onClick = { selected = cat }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(24.dp)) {
+                        Card(onClick = { selected = cat }, modifier = Modifier.weight(1f).pressScale(), shape = RoundedCornerShape(24.dp)) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 FlowerBadge(icon, color, 48.dp, Color(0xFF15302D))
                                 Column(Modifier.padding(start = 10.dp)) {
@@ -140,7 +141,7 @@ fun ConversationListScreen(
         }
         items(visible, key = { it.threadId }, contentType = { "chat" }) { c ->
             val (icon, color) = look(c.category)
-            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), shape = RoundedCornerShape(24.dp)) {
+            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp).pressScale(), shape = RoundedCornerShape(24.dp)) {
                 Box {
                     Row(Modifier.fillMaxWidth()
                         .combinedClickable(onClick = { onOpen(c) }, onLongClick = { menuFor = c.threadId })
@@ -190,6 +191,9 @@ fun ThreadScreen(
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = listState,
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(messages, key = { it.id }) { m ->
+                val code = if (m.outgoing) null else OtpExtractor.extract(m.body)
+                if (code != null) OtpCard(code, m.body, DateUtils.formatDateTime(context, m.date, DateUtils.FORMAT_SHOW_TIME))
+                else
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.outgoing) Arrangement.End else Arrangement.Start) {
                     Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
                         m.attachments.forEach { a ->

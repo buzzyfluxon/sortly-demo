@@ -32,6 +32,8 @@ fun SetupScreen(onStart: () -> Unit) {
             drawCircle(soft, size.width * 0.42f, Offset(size.width * 1.08f, size.height))
         }
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(28.dp), verticalArrangement = Arrangement.Center) {
+            StepDots(0)
+            Spacer(Modifier.height(24.dp))
             Canvas(Modifier.fillMaxWidth().height(220.dp)) { art(c.primary, c.surfaceVariant, c.background) }
             Spacer(Modifier.height(32.dp))
             Text(
@@ -39,14 +41,14 @@ fun SetupScreen(onStart: () -> Unit) {
                     append("Sor")
                     withStyle(SpanStyle(color = c.primary)) { append("tly") }
                 },
-                color = c.onBackground, fontSize = 56.sp, fontWeight = FontWeight.ExtraBold,
+                color = c.onBackground, fontSize = 56.sp, lineHeight = 64.sp, maxLines = 1, softWrap = false, fontWeight = FontWeight.ExtraBold,
             )
             Spacer(Modifier.height(12.dp))
             Text("To sort your messages, Sortly needs to be your default SMS app and read your texts. " +
                 "Everything stays on this phone.", style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant)
             Spacer(Modifier.height(32.dp))
-            Button(onClick = onStart, modifier = Modifier.height(60.dp), contentPadding = PaddingValues(start = 32.dp, end = 24.dp)) {
-                Text("Get started", style = MaterialTheme.typography.titleMedium)
+            Button(onClick = onStart, modifier = Modifier.height(60.dp).pressScale(), contentPadding = PaddingValues(start = 32.dp, end = 24.dp)) {
+                Text("Set as default", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.width(12.dp))
                 Icon(Icons.Rounded.ChevronRight, null)
             }

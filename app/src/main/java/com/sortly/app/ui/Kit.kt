@@ -50,7 +50,7 @@ fun Title(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Surface(onClick = onClick, shape = CircleShape, color = if (selected) c.primary else c.surfaceVariant) {
+    Surface(onClick = onClick, modifier = Modifier.pressScale(), shape = CircleShape, color = if (selected) c.primary else c.surfaceVariant) {
         Text(label, Modifier.padding(horizontal = 20.dp, vertical = 11.dp),
             color = if (selected) c.onPrimary else c.onSurface, style = MaterialTheme.typography.labelLarge)
     }
@@ -73,10 +73,10 @@ fun FloatingBar(items: List<Pair<ImageVector, String>>, selected: Int, onSelect:
         .shadow(12.dp, RoundedCornerShape(32.dp)).background(c.surface).padding(8.dp)) {
         items.forEachIndexed { i, (icon, label) ->
             val on = i == selected
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable { onSelect(i) }.padding(vertical = 4.dp),
+            Column(Modifier.weight(1f).pressScale().clip(RoundedCornerShape(24.dp)).clickable { onSelect(i) }.padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.clip(CircleShape).background(if (on) c.surfaceVariant else Color.Transparent)
-                    .padding(horizontal = 20.dp, vertical = 4.dp)) {
+                    .padding(horizontal = 14.dp, vertical = 4.dp)) {
                     Icon(icon, null, tint = if (on) c.primary else c.onSurfaceVariant)
                 }
                 Text(label, style = MaterialTheme.typography.labelMedium, color = if (on) c.primary else c.onSurfaceVariant)
@@ -100,6 +100,6 @@ fun WideButton(label: String, icon: ImageVector, onClick: () -> Unit, enabled: B
         Icon(icon, null)
         Text(label, Modifier.padding(start = 12.dp))
     }
-    val m = Modifier.fillMaxWidth().height(56.dp)
+    val m = Modifier.fillMaxWidth().height(56.dp).pressScale()
     if (filled) Button(onClick, m, enabled, content = body) else OutlinedButton(onClick, m, enabled, content = body)
 }

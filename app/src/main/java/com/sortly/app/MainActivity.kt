@@ -1,6 +1,8 @@
 package com.sortly.app
 
-import com.sortly.app.ui.LocalThemeToggle
+import com.sortly.app.ui.GuardScreen
+import com.sortly.app.ui.LocalTheme
+import com.sortly.app.ui.Onboarding
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.isSystemInDarkTheme
 import com.sortly.app.data.ConversationCache
@@ -85,7 +87,7 @@ private fun isReady(ctx: Context): Boolean =
     ctx.checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED &&
         ctx.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_SMS)
 
-private enum class HomeTab { MESSAGES, REMINDERS, MONEY, BACKUP }
+private enum class HomeTab { MESSAGES, REMINDERS, MONEY, GUARD, BACKUP }
 
 class MainActivity : ComponentActivity() {
     private var incoming by mutableStateOf<String?>(null)
@@ -106,10 +108,10 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !dark
                 }
             }
-            CompositionLocalProvider(LocalThemeToggle provides {
-                chosen = !dark
-                prefs.edit().putBoolean("dark", !dark).apply()
-            }) { SortlyTheme(dark) {
+            CompositionLocalProvider(LocalTheme provides (chosen to { value: Boolean? ->
+                chosen = value
+                if (value == null) prefs.edit().remove("dark").apply() else prefs.edit().putBoolean("dark", value).apply()
+            })) { SortlyTheme(dark) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     var crash by remember { mutableStateOf(previousCrash) }
                     val report = crash
@@ -221,6 +223,15 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
     BackHandler(open != null) { open = null }
     BackHandler(tripId != null) { tripId = null }
 
+    val setup = remember { ctx.getSharedPreferences("setup", android.content.Context.MODE_PRIVATE) }
+    var onboarded by remember { mutableStateOf(setup.getBoolean("done", false)) }
+    if (!onboarded) {
+        Box(Modifier.statusBarsPadding()) {
+            Onboarding(conversations) { setup.edit().putBoolean("done", true).apply(); onboarded = true }
+        }
+        return
+    }
+
     val current = open
     val trip = tripId?.let { id -> reminders.firstOrNull { it.id == id } }
     Column(Modifier.fillMaxSize()) {
@@ -265,6 +276,7 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
                     onPrevious = { moneyMonth = moneyMonth.minusMonths(1) },
                     onNext = { moneyMonth = moneyMonth.plusMonths(1) },
                 )
+                tab == HomeTab.GUARD -> GuardScreen(spam) { spamOpen = true }
                 tab == HomeTab.BACKUP -> BackupScreen(
                     folder = folderLabel,
                     lastBackup = lastBackup,
@@ -298,7 +310,8 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
         if (current == null && trip == null) {
             FloatingBar(
                 listOf(Icons.Rounded.ChatBubble to "Messages", Icons.Rounded.Alarm to "Reminders",
-                    Icons.Rounded.CurrencyRupee to "Money", Icons.Rounded.Download to "Backup"),
+                    Icons.Rounded.CurrencyRupee to "Money", Icons.Rounded.VerifiedUser to "Guard",
+                    Icons.Rounded.Download to "Backup"),
                 tab.ordinal,
             ) { tab = HomeTab.entries[it] }
         }
