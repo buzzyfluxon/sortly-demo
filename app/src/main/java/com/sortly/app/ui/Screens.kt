@@ -1,5 +1,6 @@
 package com.sortly.app.ui
 
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
@@ -37,18 +38,6 @@ import com.sortly.app.core.Category
 import com.sortly.app.data.Conversation
 import com.sortly.app.data.Message
 import com.sortly.app.data.TodayItem
-
-@Composable
-fun SetupScreen(onStart: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center) {
-        Text("Sortly", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(8.dp))
-        Text("To sort your messages, Sortly needs to be your default SMS app and read your texts. " +
-            "Everything stays on this phone.", style = MaterialTheme.typography.bodyLarge)
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onStart) { Text("Get started") }
-    }
-}
 
 private fun unreadIn(list: List<Conversation>, category: Category?): Int =
     list.count { it.unread > 0 && it.category != Category.SPAM && (category == null || it.category == category) }
@@ -100,6 +89,7 @@ fun ConversationListScreen(
                     Text("organize your sms, effortlessly", color = c0.onSurfaceVariant)
                 }
                 IconButton(onClick = { searching = !searching; query = "" }) { Icon(Icons.Rounded.Search, "Search") }
+                ThemeSwitch()
                 IconButton(onClick = onMarkAllRead) { Icon(Icons.Rounded.DoneAll, "Mark all read") }
             }
             if (searching) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -193,6 +183,7 @@ fun ThreadScreen(
     var attachment by remember { mutableStateOf<Uri?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { attachment = it }
     val listState = rememberLazyListState()
+    val context = LocalContext.current
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) listState.scrollToItem(messages.lastIndex) }
     Column(Modifier.fillMaxSize().imePadding()) {
         BackHeader(title, onBack)
@@ -211,7 +202,7 @@ fun ThreadScreen(
                                 Text(m.body, color = if (m.outgoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
                             }
                         }
-                        val time = DateUtils.formatDateTime(null, m.date, DateUtils.FORMAT_SHOW_TIME)
+                        val time = DateUtils.formatDateTime(context, m.date, DateUtils.FORMAT_SHOW_TIME)
                         Text(if (m.failed) "$time - not sent" else if (m.sending) "$time - sending" else time,
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

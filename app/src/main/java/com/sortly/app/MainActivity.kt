@@ -1,5 +1,8 @@
 package com.sortly.app
 
+import com.sortly.app.ui.LocalThemeToggle
+import androidx.core.view.WindowCompat
+import androidx.compose.foundation.isSystemInDarkTheme
 import com.sortly.app.data.ConversationCache
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -94,14 +97,26 @@ class MainActivity : ComponentActivity() {
         CrashLog.install(this)
         incoming = addressFrom(intent)
         setContent {
-            SortlyTheme {
+            val prefs = remember { getSharedPreferences("appearance", MODE_PRIVATE) }
+            var chosen by remember { mutableStateOf(if (prefs.contains("dark")) prefs.getBoolean("dark", false) else null) }
+            val dark = chosen ?: isSystemInDarkTheme()
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+            CompositionLocalProvider(LocalThemeToggle provides {
+                chosen = !dark
+                prefs.edit().putBoolean("dark", !dark).apply()
+            }) { SortlyTheme(dark) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     var crash by remember { mutableStateOf(previousCrash) }
                     val report = crash
                     if (report != null) Box(Modifier.systemBarsPadding()) { CrashScreen(report) { CrashLog.clear(this@MainActivity); crash = null } }
                     else App(incoming) { incoming = null }
                 }
-            }
+            } }
         }
     }
 
@@ -129,7 +144,7 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
         else ready = isReady(ctx)
     }
 
-    if (!ready) { Box(Modifier.systemBarsPadding()) { SetupScreen { permLauncher.launch(PERMISSIONS) } }; return }
+    if (!ready) { SetupScreen { permLauncher.launch(PERMISSIONS) }; return }
 
     val repo = remember { SmsRepository(ctx.applicationContext) }
     val db = remember { SortlyDatabase.get(ctx.applicationContext) }
