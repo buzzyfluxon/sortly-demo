@@ -39,7 +39,7 @@ fun MessageActions(message: Message, address: String, onForward: (String) -> Uni
             if (message.failed && message.id > 0) DropdownMenuItem({ Text("Retry") }, {
                 scope.launch(Dispatchers.IO) {
                     val repo = SmsRepository(app)
-                    if (runCatching { repo.send(address, message.body) }.isSuccess) repo.deleteMessage(message.id)
+                    if (runCatching { repo.send(address, message.body) }.isSuccess) repo.deleteMessage(message.id, keep = false)
                 }
                 done()
             })

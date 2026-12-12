@@ -20,6 +20,7 @@ data class Message(
     val attachments: List<Attachment> = emptyList(),
     val sending: Boolean = false,
     val failed: Boolean = false,
+    val delivered: Boolean = false,
 )
 
 enum class TodayKind { BILL, DELIVERY, TRAVEL }

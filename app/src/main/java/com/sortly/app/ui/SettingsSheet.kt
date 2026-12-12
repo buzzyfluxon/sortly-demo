@@ -1,5 +1,9 @@
 package com.sortly.app.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
+import com.sortly.app.reminders.otpKeepHours
+import com.sortly.app.reminders.setOtpKeepHours
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -38,6 +42,13 @@ fun SettingsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val (chosen, choose) = LocalTheme.current
     var warn by remember { mutableStateOf(guardPrefs(ctx).getBoolean("warn", true)) }
+    var bin by remember { mutableStateOf(false) }
+    var keep by remember { mutableIntStateOf(otpKeepHours(ctx)) }
+    if (bin) {
+        BackHandler { bin = false }
+        TrashScreen { bin = false }
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         BackHeader("Settings", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -55,7 +66,17 @@ fun SettingsScreen(onBack: () -> Unit) {
                     Switch(warn, { warn = it; guardPrefs(ctx).edit().putBoolean("warn", it).apply() })
                 }
             }
+            Section("Auto-delete OTPs") {
+                Row(Modifier.padding(vertical = 8.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Never" to 0, "24 hours" to 24, "3 days" to 72, "7 days" to 168).forEach { (label, hours) ->
+                        Pill(label, keep == hours) { keep = hours; setOtpKeepHours(ctx.applicationContext, hours) }
+                    }
+                }
+                Text("Old OTP texts move to the recycle bin.", style = MaterialTheme.typography.bodySmall)
+            }
             Section("Messages and system") {
+                Entry("Recycle bin", Icons.Rounded.Delete) { bin = true }
                 Entry("Default SMS app", Icons.Rounded.ChatBubble) { ctx.openSettings(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS) }
                 Entry("Notifications", Icons.Rounded.Notifications) { ctx.openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS) }
                 Entry("Battery settings", Icons.Rounded.BatteryFull) { ctx.openSettings(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) }

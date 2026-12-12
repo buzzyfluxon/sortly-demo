@@ -87,7 +87,7 @@ fun ConversationListScreen(
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete this chat?") },
-            text = { Text("All messages from ${target.name} will be removed from your phone.") },
+            text = { Text("SMS from ${target.name} move to the recycle bin for 30 days. Photo messages are deleted for good.") },
             confirmButton = { TextButton(onClick = { onDelete(target); deleting = null }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
@@ -274,7 +274,7 @@ fun ThreadScreen(
                         }
                         if (!m.outgoing) Links(m.body, known)
                         val time = DateUtils.formatDateTime(context, m.date, DateUtils.FORMAT_SHOW_TIME)
-                        Text(if (m.failed) "$time - not sent" else if (m.sending) "$time - sending" else time,
+                        Text(if (m.failed) "$time - not sent" else if (m.sending) "$time - sending" else if (m.delivered) "$time \u2713\u2713" else if (m.outgoing) "$time \u2713" else time,
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

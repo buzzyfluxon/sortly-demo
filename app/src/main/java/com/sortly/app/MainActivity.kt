@@ -1,5 +1,6 @@
 package com.sortly.app
 
+import com.sortly.app.data.Trash
 import com.sortly.app.ui.enter
 import com.sortly.app.ui.AppLock
 import com.sortly.app.ui.GuardScreen
@@ -256,6 +257,18 @@ private fun App(incoming: Incoming?, onConsumed: () -> Unit) {
     var blocked by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(tick) { blocked = withContext(Dispatchers.IO) { repo.blocked() } }
 
+    val undo = remember { SnackbarHostState() }
+    val deleted by Trash.lastDeleted.collectAsState()
+    LaunchedEffect(deleted) {
+        if (deleted.isEmpty()) return@LaunchedEffect
+        val result = undo.showSnackbar("Moved to recycle bin", "Undo", duration = SnackbarDuration.Short)
+        if (result == SnackbarResult.ActionPerformed) {
+            withContext(Dispatchers.IO) { runCatching { Trash.restore(ctx.applicationContext, deleted) } }
+            tick++
+        }
+        Trash.lastDeleted.value = emptyList()
+    }
+
     val current = open
     val trip = tripId?.let { id -> reminders.firstOrNull { it.id == id } }
     CompositionLocalProvider(LocalOpenSettings provides { settingsOpen = true }) { Column(Modifier.fillMaxSize()) {
@@ -347,6 +360,7 @@ private fun App(incoming: Incoming?, onConsumed: () -> Unit) {
                     onDelete = { c -> scope.launch(Dispatchers.IO) { repo.delete(c.threadId); tick++ } },
                 )
             }
+            SnackbarHost(undo, Modifier.align(Alignment.BottomStart).padding(bottom = 90.dp))
             androidx.compose.animation.AnimatedVisibility(
                 visible = tab == HomeTab.MESSAGES && current == null && trip == null && !spamOpen && !composing && !settingsOpen,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),

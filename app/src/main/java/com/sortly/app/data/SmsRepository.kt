@@ -109,13 +109,14 @@ class SmsRepository(private val ctx: Context) {
 
     fun messages(threadId: Long): List<Message> {
         val out = ArrayList<Message>()
-        val projection = arrayOf(Telephony.Sms._ID, Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.TYPE)
+        val projection = arrayOf(Telephony.Sms._ID, Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.TYPE, Telephony.Sms.STATUS)
         cr.query(Telephony.Sms.CONTENT_URI, projection, "thread_id = ?", arrayOf(threadId.toString()), "date ASC")?.use { c ->
             while (c.moveToNext()) {
                 out += Message(c.getLong(0), c.getString(1) ?: "", c.getLong(2),
                     outgoing = c.getInt(3) != Telephony.Sms.MESSAGE_TYPE_INBOX,
                     sending = c.getInt(3) == Telephony.Sms.MESSAGE_TYPE_OUTBOX,
-                    failed = c.getInt(3) == Telephony.Sms.MESSAGE_TYPE_FAILED)
+                    failed = c.getInt(3) == Telephony.Sms.MESSAGE_TYPE_FAILED,
+                    delivered = c.getInt(3) == Telephony.Sms.MESSAGE_TYPE_SENT && c.getInt(4) == Telephony.Sms.STATUS_COMPLETE)
             }
         }
         val projectionMms = arrayOf(Telephony.Mms._ID, Telephony.Mms.DATE, Telephony.Mms.MESSAGE_BOX)
@@ -142,7 +143,11 @@ class SmsRepository(private val ctx: Context) {
         return found
     }
 
-    fun deleteMessage(id: Long) {
+    fun deleteMessage(id: Long, keep: Boolean = true) {
+        if (keep && id > 0) {
+            Trash.move(ctx, "_id = ?", arrayOf(id.toString()))
+            return
+        }
         val uri = if (id > 0) ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, id)
             else ContentUris.withAppendedId(Telephony.Mms.CONTENT_URI, -id)
         cr.delete(uri, null, null)
@@ -150,7 +155,7 @@ class SmsRepository(private val ctx: Context) {
 
     fun delete(threadId: Long) {
         val args = arrayOf(threadId.toString())
-        cr.delete(Telephony.Sms.CONTENT_URI, "thread_id = ?", args)
+        Trash.move(ctx, "thread_id = ?", args)
         runCatching { cr.delete(Telephony.Mms.CONTENT_URI, "thread_id = ?", args) }
     }
 
@@ -180,7 +185,12 @@ class SmsRepository(private val ctx: Context) {
                     .putExtra(SmsSentReceiver.EXTRA_LAST, index == parts.lastIndex)
                 PendingIntent.getBroadcast(ctx, index, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             })
-            sms.sendMultipartTextMessage(address, null, parts, callbacks, null)
+            val reports = ArrayList(parts.indices.map { index ->
+                if (index != parts.lastIndex) null else PendingIntent.getBroadcast(ctx, 0,
+                    Intent(ctx, SmsSentReceiver::class.java).setAction(SmsSentReceiver.ACTION_DELIVERED).setData(uri),
+                    PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            })
+            sms.sendMultipartTextMessage(address, null, parts, callbacks, reports)
         }.onFailure {
             cr.update(uri, ContentValues().apply { put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_FAILED) }, null, null)
         }.getOrThrow()
