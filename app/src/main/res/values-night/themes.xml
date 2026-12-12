@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.Sortly" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#031815</item>
+        <item name="android:colorBackground">#031815</item>
+    </style>
+</resources>

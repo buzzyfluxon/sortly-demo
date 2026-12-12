@@ -50,7 +50,7 @@ class SmsRepository(private val ctx: Context) {
                 if (inbox && acc.incoming == null) acc.incoming = body
             }
         }
-        mergeMms(map)
+        runCatching { mergeMms(map) }
         val saved = overrides.all()
         return map.map { (threadId, a) ->
             Conversation(threadId, a.address, a.name, a.snippet, a.date, a.unread, categoryOf(a, saved))
@@ -99,7 +99,7 @@ class SmsRepository(private val ctx: Context) {
     fun markAllRead() {
         val v = ContentValues().apply { put(Telephony.Sms.READ, 1); put(Telephony.Sms.SEEN, 1) }
         cr.update(Telephony.Sms.CONTENT_URI, v, "read = 0", null)
-        cr.update(Telephony.Mms.CONTENT_URI, v, "read = 0", null)
+        runCatching { cr.update(Telephony.Mms.CONTENT_URI, v, "read = 0", null) }
     }
 
     fun messages(threadId: Long): List<Message> {
@@ -112,7 +112,7 @@ class SmsRepository(private val ctx: Context) {
             }
         }
         val projectionMms = arrayOf(Telephony.Mms._ID, Telephony.Mms.DATE, Telephony.Mms.MESSAGE_BOX)
-        cr.query(Telephony.Mms.CONTENT_URI, projectionMms, "thread_id = ?", arrayOf(threadId.toString()), "date ASC")?.use { c ->
+        runCatching { cr.query(Telephony.Mms.CONTENT_URI, projectionMms, "thread_id = ?", arrayOf(threadId.toString()), "date ASC")?.use { c ->
             while (c.moveToNext()) {
                 val id = c.getLong(0)
                 val box = c.getInt(2)
@@ -120,7 +120,7 @@ class SmsRepository(private val ctx: Context) {
                 out += Message(-id, text, c.getLong(1) * 1000, outgoing = box != Telephony.Mms.MESSAGE_BOX_INBOX,
                     attachments = files, sending = box == Telephony.Mms.MESSAGE_BOX_OUTBOX, failed = box == MESSAGE_BOX_FAILED)
             }
-        }
+        } }
         out.sortBy { it.date }
         return out
     }
@@ -128,7 +128,7 @@ class SmsRepository(private val ctx: Context) {
     fun markRead(threadId: Long) {
         val v = ContentValues().apply { put(Telephony.Sms.READ, 1); put(Telephony.Sms.SEEN, 1) }
         cr.update(Telephony.Sms.CONTENT_URI, v, "thread_id = ? AND read = 0", arrayOf(threadId.toString()))
-        cr.update(Telephony.Mms.CONTENT_URI, v, "thread_id = ? AND read = 0", arrayOf(threadId.toString()))
+        runCatching { cr.update(Telephony.Mms.CONTENT_URI, v, "thread_id = ? AND read = 0", arrayOf(threadId.toString())) }
     }
 
     fun send(address: String, body: String) {
@@ -141,7 +141,6 @@ class SmsRepository(private val ctx: Context) {
         cr.insert(Telephony.Sms.Sent.CONTENT_URI, v)
     }
 
-    /** Sends text and/or one attachment as an MMS. The message shows in the thread at once and flips to sent or failed. */
     fun sendMms(address: String, text: String, attachment: Uri?): Result<Unit> = runCatching {
         val prepared = attachment?.let { MmsMedia.prepare(ctx, it).getOrThrow() }
         val tid = java.util.UUID.randomUUID().toString().replace("-", "").take(16)

@@ -8,7 +8,6 @@ import android.provider.Telephony
 import com.sortly.app.core.MmsMessage
 import com.sortly.app.core.MmsPart
 
-/** Reads and writes MMS rows in the system Telephony provider (we are the default SMS app, so we own them). */
 class MmsStore(private val ctx: Context) {
     private val cr = ctx.contentResolver
 
@@ -21,7 +20,7 @@ class MmsStore(private val ctx: Context) {
         const val CT_RELATED = "application/vnd.wap.multipart.related"
     }
 
-    // ---------- writing ----------
+
 
     fun storeIncoming(msg: MmsMessage, fallbackFrom: String?, size: Long, transactionId: String?): Pair<Long, String>? {
         val from = msg.from ?: fallbackFrom ?: "Unknown"
@@ -105,7 +104,7 @@ class MmsStore(private val ctx: Context) {
         }
     }
 
-    // ---------- reading ----------
+
 
     fun attachmentsAndText(mmsId: Long): Pair<String, List<Attachment>> {
         val text = StringBuilder()

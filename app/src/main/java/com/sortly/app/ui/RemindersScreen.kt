@@ -1,5 +1,16 @@
 package com.sortly.app.ui
 
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,7 +69,7 @@ fun RemindersScreen(items: List<ReminderEntity>, onOpenTrip: (Long) -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-            Text("Reminders", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Title("Reminders")
             Text(
                 "$todayCount today \u00B7 $weekCount this week, all built from your SMS",
                 style = MaterialTheme.typography.bodyMedium,
@@ -67,16 +78,11 @@ fun RemindersScreen(items: List<ReminderEntity>, onOpenTrip: (Long) -> Unit) {
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ReminderFilter.entries.forEach { f ->
-                FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) })
+                Pill(f.label, filter == f) { filter = f }
             }
         }
         if (shown.isEmpty()) {
-            Text(
-                "Nothing to remind you about yet. Bills, trips and deliveries show up here as their messages arrive.",
-                modifier = Modifier.padding(24.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            EmptyState(Icons.Rounded.NotificationsActive, "No reminders yet", "Bills, trips and deliveries show up here as their messages arrive.")
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
