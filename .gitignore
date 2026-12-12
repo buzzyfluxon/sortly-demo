@@ -1,4 +1,6 @@
-.sass-cache/
-*.css.map
-*.sass.map
-*.scss.map
+*.iml
+.gradle/
+build/
+local.properties
+.idea/
+.DS_Store
