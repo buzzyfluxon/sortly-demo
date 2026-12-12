@@ -41,6 +41,7 @@ fun SettingsButton() {
                     Pill(label, chosen == value) { choose(value) }
                 }
             }
+            LockSetting()
             WideButton("Default SMS app", Icons.Rounded.ChatBubble, { ctx.openSettings(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS) }, true)
             WideButton("Notifications", Icons.Rounded.Notifications, { ctx.openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS) }, true)
             WideButton("Battery settings", Icons.Rounded.BatteryFull, { ctx.openSettings(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) }, true)

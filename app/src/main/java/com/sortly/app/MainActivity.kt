@@ -1,5 +1,6 @@
 package com.sortly.app
 
+import com.sortly.app.ui.AppLock
 import com.sortly.app.ui.GuardScreen
 import com.sortly.app.ui.LocalTheme
 import com.sortly.app.ui.Onboarding
@@ -116,7 +117,7 @@ class MainActivity : ComponentActivity() {
                     var crash by remember { mutableStateOf(previousCrash) }
                     val report = crash
                     if (report != null) Box(Modifier.systemBarsPadding()) { CrashScreen(report) { CrashLog.clear(this@MainActivity); crash = null } }
-                    else App(incoming) { incoming = null }
+                    else AppLock { App(incoming) { incoming = null } }
                 }
             } }
         }
@@ -232,6 +233,9 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
         return
     }
 
+    var blocked by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(tick) { blocked = withContext(Dispatchers.IO) { repo.blocked() } }
+
     val current = open
     val trip = tripId?.let { id -> reminders.firstOrNull { it.id == id } }
     Column(Modifier.fillMaxSize()) {
@@ -262,7 +266,7 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
                         result.onFailure { Toast.makeText(ctx, it.message ?: "Could not send MMS", Toast.LENGTH_LONG).show() }
                         tick++
                     }
-                }, onBack = { open = null })
+                }, onBack = { open = null }, known = current.second != address)
                 spamOpen -> SpamScreen(
                     conversations = spam,
                     onOpen = { c -> address = c.address; open = c.threadId to c.name },
@@ -276,7 +280,7 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
                     onPrevious = { moneyMonth = moneyMonth.minusMonths(1) },
                     onNext = { moneyMonth = moneyMonth.plusMonths(1) },
                 )
-                tab == HomeTab.GUARD -> GuardScreen(spam) { spamOpen = true }
+                tab == HomeTab.GUARD -> GuardScreen(spam, { spamOpen = true }, blocked) { a -> scope.launch { withContext(Dispatchers.IO) { repo.unblock(a) }; tick++ } }
                 tab == HomeTab.BACKUP -> BackupScreen(
                     folder = folderLabel,
                     lastBackup = lastBackup,
@@ -304,6 +308,8 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
                     spamCount = spam.size,
                     onOpenSpam = { spamOpen = true },
                     today = todayItems,
+                    onMarkRead = { c -> scope.launch(Dispatchers.IO) { repo.markRead(c.threadId); tick++ } },
+                    onDelete = { c -> scope.launch(Dispatchers.IO) { repo.delete(c.threadId); tick++ } },
                 )
             }
         }

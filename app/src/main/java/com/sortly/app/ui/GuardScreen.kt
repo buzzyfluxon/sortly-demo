@@ -1,5 +1,10 @@
 package com.sortly.app.ui
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,7 +24,9 @@ import java.time.YearMonth
 import java.time.ZoneId
 
 @Composable
-fun GuardScreen(spam: List<Conversation>, onOpenSpam: () -> Unit) {
+fun GuardScreen(spam: List<Conversation>, onOpenSpam: () -> Unit, blocked: List<String>, onUnblock: (String) -> Unit) {
+    val prefs = guardPrefs(LocalContext.current)
+    var warn by remember { mutableStateOf(prefs.getBoolean("warn", true)) }
     val caught = spam.count {
         YearMonth.from(Instant.ofEpochMilli(it.date).atZone(ZoneId.systemDefault())) == YearMonth.now()
     }
@@ -37,6 +44,18 @@ fun GuardScreen(spam: List<Conversation>, onOpenSpam: () -> Unit) {
             }
         }
         WideButton("Open spam folder (${spam.size})", Icons.Rounded.Folder, onOpenSpam, spam.isNotEmpty())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Warn before opening links", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Switch(warn, { warn = it; prefs.edit().putBoolean("warn", it).apply() })
+        }
+        Text("Blocked senders", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (blocked.isEmpty()) Text("No one. Long press a chat to block it.", color = muted)
+        blocked.forEach { address ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(address, Modifier.weight(1f))
+                TextButton(onClick = { onUnblock(address) }) { Text("Unblock") }
+            }
+        }
         Text("Stay safe", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Tip(Icons.Rounded.Password, "Never share an OTP", "Banks and delivery agents should not ask for it in a call or chat.")
         Tip(Icons.Rounded.Link, "Check links first", "Don't open links from numbers you don't know.")

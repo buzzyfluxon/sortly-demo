@@ -12,4 +12,7 @@ interface CategoryOverrideDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun put(row: CategoryOverrideEntity)
+
+    @Query("DELETE FROM category_overrides WHERE address = :address")
+    fun remove(address: String)
 }

@@ -19,6 +19,11 @@ class CategoryOverrides(ctx: Context) {
         dao.put(CategoryOverrideEntity(address, category.name))
     }
 
+    fun remove(address: String) {
+        migrateLegacy()
+        dao.remove(address)
+    }
+
     private fun migrateLegacy() {
         val saved = legacy.all
         if (saved.isEmpty()) return

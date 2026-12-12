@@ -67,7 +67,21 @@ fun ConversationListScreen(
     spamCount: Int,
     onOpenSpam: () -> Unit,
     today: List<TodayItem> = emptyList(),
+    onMarkRead: (Conversation) -> Unit = {},
+    onDelete: (Conversation) -> Unit = {},
 ) {
+    val pinStore = LocalContext.current.getSharedPreferences("pins", android.content.Context.MODE_PRIVATE)
+    var pins by remember { mutableStateOf(pinStore.getStringSet("ids", emptySet())!!.toSet()) }
+    var deleting by remember { mutableStateOf<Conversation?>(null) }
+    deleting?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete this chat?") },
+            text = { Text("All messages from ${target.name} will be removed from your phone.") },
+            confirmButton = { TextButton(onClick = { onDelete(target); deleting = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
+    }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var allCategories by remember { mutableStateOf(false) }
@@ -77,11 +91,11 @@ fun ConversationListScreen(
     val c0 = MaterialTheme.colorScheme
     val tabs = remember { Category.entries.filter { it != Category.SPAM } }
     val inbox = conversations.filter { it.category != Category.SPAM }
-    val visible = remember(conversations, selected, unreadOnly, query) { inbox.filter { c ->
+    val visible = remember(conversations, selected, unreadOnly, query, pins) { inbox.filter { c ->
         (selected == null || c.category == selected) &&
             (!unreadOnly || c.unread > 0) &&
             (query.isBlank() || c.name.contains(query, ignoreCase = true) || c.snippet.contains(query, ignoreCase = true))
-    } }
+    }.sortedByDescending { it.threadId.toString() in pins } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -141,14 +155,14 @@ fun ConversationListScreen(
         }
         items(visible, key = { it.threadId }, contentType = { "chat" }) { c ->
             val (icon, color) = look(c.category)
-            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp).pressScale(), shape = RoundedCornerShape(24.dp)) {
+            SwipeRow({ onMarkRead(c) }, { deleting = c }) { Card(Modifier.fillMaxWidth().pressScale(), shape = RoundedCornerShape(24.dp)) {
                 Box {
                     Row(Modifier.fillMaxWidth()
                         .combinedClickable(onClick = { onOpen(c) }, onLongClick = { menuFor = c.threadId })
                         .padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         FlowerBadge(icon, color, 48.dp, Color(0xFF15302D))
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                            Text(if (c.threadId.toString() in pins) "\uD83D\uDCCC ${c.name}" else c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1,
                                 fontWeight = if (c.unread > 0) FontWeight.Bold else FontWeight.SemiBold)
                             Text(c.snippet, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, color = c0.onSurfaceVariant)
@@ -164,10 +178,16 @@ fun ConversationListScreen(
                         tabs.forEach { cat ->
                             DropdownMenuItem(text = { Text("Move to ${cat.label}") }, onClick = { onMove(c, cat); menuFor = null })
                         }
-                        DropdownMenuItem(text = { Text("Report spam") }, onClick = { onReportSpam(c); menuFor = null })
+                        val id = c.threadId.toString()
+                        DropdownMenuItem(text = { Text(if (id in pins) "Unpin" else "Pin to top") }, onClick = {
+                            pins = if (id in pins) pins - id else pins + id
+                            pinStore.edit().putStringSet("ids", pins).apply()
+                            menuFor = null
+                        })
+                        DropdownMenuItem(text = { Text("Block sender") }, onClick = { onReportSpam(c); menuFor = null })
                     }
                 }
-            }
+            } }
         }
     }
 }
@@ -179,6 +199,7 @@ fun ThreadScreen(
     onSend: (String) -> Unit,
     onSendMms: (String, Uri) -> Unit,
     onBack: () -> Unit,
+    known: Boolean = false,
 ) {
     var draft by remember { mutableStateOf("") }
     var attachment by remember { mutableStateOf<Uri?>(null) }
@@ -192,7 +213,7 @@ fun ThreadScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(messages, key = { it.id }) { m ->
                 val code = if (m.outgoing) null else OtpExtractor.extract(m.body)
-                if (code != null) OtpCard(code, m.body, DateUtils.formatDateTime(context, m.date, DateUtils.FORMAT_SHOW_TIME))
+                if (code != null) Column { OtpCard(code, m.body, DateUtils.formatDateTime(context, m.date, DateUtils.FORMAT_SHOW_TIME)); Links(m.body, known) }
                 else
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.outgoing) Arrangement.End else Arrangement.Start) {
                     Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
@@ -206,6 +227,7 @@ fun ThreadScreen(
                                 Text(m.body, color = if (m.outgoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
                             }
                         }
+                        if (!m.outgoing) Links(m.body, known)
                         val time = DateUtils.formatDateTime(context, m.date, DateUtils.FORMAT_SHOW_TIME)
                         Text(if (m.failed) "$time - not sent" else if (m.sending) "$time - sending" else time,
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -88,6 +88,10 @@ class SmsRepository(private val ctx: Context) {
     fun categorize(address: String, body: String): Category =
         overrides.all()[address] ?: Classifier.classify(address, body, knownContact = names.nameFor(address) != address)
 
+    fun blocked(): List<String> = overrides.all().filterValues { it == Category.SPAM }.keys.sorted()
+
+    fun unblock(address: String) = overrides.remove(address)
+
     fun markNotSpam(address: String, body: String) =
         overrides.set(address, Classifier.classify(address, body, knownContact = true))
 
@@ -123,6 +127,12 @@ class SmsRepository(private val ctx: Context) {
         } }
         out.sortBy { it.date }
         return out
+    }
+
+    fun delete(threadId: Long) {
+        val args = arrayOf(threadId.toString())
+        cr.delete(Telephony.Sms.CONTENT_URI, "thread_id = ?", args)
+        runCatching { cr.delete(Telephony.Mms.CONTENT_URI, "thread_id = ?", args) }
     }
 
     fun markRead(threadId: Long) {
