@@ -4,7 +4,6 @@ import android.content.Context
 import java.io.File
 import java.util.Date
 
-/** Saves the last uncaught crash so the app can show it on the next launch. */
 object CrashLog {
     private const val FILE = "last_crash.txt"
 

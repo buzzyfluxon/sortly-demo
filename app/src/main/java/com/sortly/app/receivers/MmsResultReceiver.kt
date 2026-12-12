@@ -13,7 +13,6 @@ import com.sortly.app.data.MmsStore
 import com.sortly.app.data.SmsRepository
 import java.io.File
 
-/** Receives the system's answer after an MMS download or send finishes. */
 class MmsResultReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val app = ctx.applicationContext

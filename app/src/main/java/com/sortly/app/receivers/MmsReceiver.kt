@@ -12,7 +12,6 @@ import com.sortly.app.core.MmsPdu
 import com.sortly.app.data.MmsFiles
 import java.io.File
 
-/** Gets the WAP push that announces an MMS, then asks the system to download it. */
 class MmsReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.WAP_PUSH_DELIVER_ACTION) return
@@ -25,7 +24,7 @@ class MmsReceiver : BroadcastReceiver() {
         MmsFiles.clean(app)
         val safe = n.transactionId.filter { it.isLetterOrDigit() }.ifEmpty { System.nanoTime().toString() }
         val file = File(MmsFiles.dir(app), "dl_$safe.pdu")
-        if (file.exists()) return // this notification is already being downloaded
+        if (file.exists()) return
         file.createNewFile()
         val uri = MmsFiles.uriFor(app, file, write = true)
         val intent = Intent(app, MmsResultReceiver::class.java).setAction(MmsResultReceiver.ACTION_DOWNLOADED)

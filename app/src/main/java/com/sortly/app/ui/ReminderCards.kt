@@ -1,5 +1,15 @@
 package com.sortly.app.ui
 
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,10 +77,8 @@ private fun CardShell(onClick: (() -> Unit)? = null, content: @Composable Column
 }
 
 @Composable
-private fun IconBadge(glyph: String, color: Color) {
-    Box(Modifier.size(44.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-        Text(glyph, color = Ink, style = MaterialTheme.typography.titleMedium)
-    }
+private fun IconBadge(icon: ImageVector, color: Color) {
+    FlowerBadge(icon, color, 48.dp, Ink)
 }
 
 @Composable
@@ -94,7 +102,7 @@ private fun BillCard(item: ReminderEntity, today: LocalDate) {
     val line = parts.joinToString(SEPARATOR)
     CardShell {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(if (recharge) "\u260E" else "\u20B9", BillAmber)
+            IconBadge(if (recharge) Icons.Rounded.PhoneAndroid else Icons.Rounded.CurrencyRupee, BillAmber)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -116,7 +124,7 @@ private fun DeliveryCard(item: ReminderEntity) {
         ?: due?.takeIf { stage != DeliveryStage.DELIVERED }?.let { "expected ${ReminderFormat.day(it)}" }
     CardShell {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge("\uD83D\uDCE6", DeliveryLavender)
+            IconBadge(Icons.Rounded.LocalShipping, DeliveryLavender)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -162,7 +170,7 @@ private fun TripCard(item: ReminderEntity, onOpenTrip: (Long) -> Unit) {
     ).joinToString(SEPARATOR)
     CardShell(onClick = { onOpenTrip(item.id) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(if (flight) "\u2708" else "\uD83D\uDE86", TravelPink)
+            IconBadge(if (flight) Icons.Rounded.Flight else Icons.Rounded.Train, TravelPink)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(

@@ -24,8 +24,8 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.*
 
 val Flower = GenericShape { size, _ ->
-    for (i in 0..180) {
-        val a = i * 2 * PI / 180
+    for (i in 0..64) {
+        val a = i * 2 * PI / 64
         val r = 0.46 + 0.04 * cos(8 * a)
         val x = (size.width * (0.5 + r * cos(a))).toFloat()
         val y = (size.height * (0.5 + r * sin(a))).toFloat()
@@ -37,7 +37,7 @@ val Flower = GenericShape { size, _ ->
 @Composable
 fun FlowerBadge(icon: ImageVector, color: Color = MaterialTheme.colorScheme.primary, size: Dp = 56.dp,
           tint: Color = MaterialTheme.colorScheme.onPrimary) {
-    Box(Modifier.size(size).clip(Flower).background(color), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).background(color, Flower), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(size / 2), tint = tint)
     }
 }

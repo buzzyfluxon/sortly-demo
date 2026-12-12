@@ -13,7 +13,6 @@ data class Conversation(
 )
 
 data class Message(
-    /** SMS rows use their own id; MMS rows use the negated MMS id so the two never collide. */
     val id: Long,
     val body: String,
     val date: Long,

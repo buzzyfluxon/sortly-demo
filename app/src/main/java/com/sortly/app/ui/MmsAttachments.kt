@@ -46,7 +46,6 @@ fun AttachmentView(a: Attachment) {
     }
 }
 
-/** The MMS provider is private to us, so hand other apps a copy through our FileProvider. */
 private fun openAttachment(ctx: Context, a: Attachment) {
     runCatching {
         val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(a.mime) ?: "bin"
