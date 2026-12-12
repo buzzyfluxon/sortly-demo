@@ -122,6 +122,7 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
     var backupStatus by remember { mutableStateOf<String?>(null) }
     var transactions by remember { mutableStateOf<List<Transaction>>(emptyList()) }
     var moneyMonth by remember { mutableStateOf(YearMonth.now()) }
+    var tick by remember { mutableIntStateOf(0) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) { backup.setFolder(tree); folderLabel = backup.folderLabel() }
     }
@@ -140,7 +141,6 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
     var spamOpen by remember { mutableStateOf(false) }
     var tripId by remember { mutableStateOf<Long?>(null) }
     var tripUpdates by remember { mutableStateOf<List<ItemUpdateEntity>>(emptyList()) }
-    var tick by remember { mutableIntStateOf(0) }
     var conversations by remember { mutableStateOf<List<Conversation>>(emptyList()) }
     var open by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var address by remember { mutableStateOf("") }
