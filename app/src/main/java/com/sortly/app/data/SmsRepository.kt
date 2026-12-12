@@ -141,6 +141,7 @@ class SmsRepository(private val ctx: Context) {
         cr.insert(Telephony.Sms.Sent.CONTENT_URI, v)
     }
 
+    /** Sends text and/or one attachment as an MMS. The message shows in the thread at once and flips to sent or failed. */
     fun sendMms(address: String, text: String, attachment: Uri?): Result<Unit> = runCatching {
         val prepared = attachment?.let { MmsMedia.prepare(ctx, it).getOrThrow() }
         val tid = java.util.UUID.randomUUID().toString().replace("-", "").take(16)

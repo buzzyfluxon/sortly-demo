@@ -1,14 +1,5 @@
 package com.sortly.app.ui
 
-import androidx.compose.foundation.*
-import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.*
-import androidx.compose.ui.*
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import android.text.format.DateUtils
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,17 +47,6 @@ private fun unreadIn(list: List<Conversation>, category: Category?): Int =
 
 private fun chipLabel(base: String, unread: Int): String = if (unread > 0) "$base $unread" else base
 
-private fun look(c: Category): Pair<ImageVector, Color> = when (c) {
-    Category.PERSONAL -> Icons.Rounded.Person to Color(0xFFCFE3FF)
-    Category.OTP -> Icons.Rounded.Password to Color(0xFFE4E0F7)
-    Category.TRANSACTIONS -> Icons.Rounded.CurrencyRupee to Color(0xFFBDEBCB)
-    Category.BILLS -> Icons.Rounded.Receipt to Color(0xFFFFD98A)
-    Category.TRAVEL -> Icons.Rounded.Flight to Color(0xFFFFC2CF)
-    Category.DELIVERIES -> Icons.Rounded.LocalShipping to Color(0xFFD9D2FF)
-    Category.OFFERS -> Icons.Rounded.LocalOffer to Color(0xFFFFD3B5)
-    Category.SPAM -> Icons.Rounded.Shield to Color(0xFFFF9FA3)
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ConversationListScreen(
@@ -79,101 +60,75 @@ fun ConversationListScreen(
     today: List<TodayItem> = emptyList(),
 ) {
     var query by remember { mutableStateOf("") }
-    var searching by remember { mutableStateOf(false) }
-    var allCategories by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Category?>(null) }
     var unreadOnly by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<Long?>(null) }
-    val c0 = MaterialTheme.colorScheme
     val tabs = remember { Category.entries.filter { it != Category.SPAM } }
-    val inbox = conversations.filter { it.category != Category.SPAM }
-    val visible = inbox.filter { c ->
-        (selected == null || c.category == selected) &&
+    val visible = conversations.filter { c ->
+        c.category != Category.SPAM &&
+            (selected == null || c.category == selected) &&
             (!unreadOnly || c.unread > 0) &&
             (query.isBlank() || c.name.contains(query, ignoreCase = true) || c.snippet.contains(query, ignoreCase = true))
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Title("Sortly")
-                    Text("organize your sms, effortlessly", color = c0.onSurfaceVariant)
-                }
-                IconButton(onClick = { searching = !searching; query = "" }) { Icon(Icons.Rounded.Search, "Search") }
-                IconButton(onClick = onMarkAllRead) { Icon(Icons.Rounded.DoneAll, "Mark all read") }
+    Column(Modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = query, onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            placeholder = { Text("Search messages") }, shape = RoundedCornerShape(28.dp), singleLine = true,
+        )
+        TodayStrip(today)
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = selected == null, onClick = { selected = null },
+                label = { Text(chipLabel("All", unreadIn(conversations, null))) })
+            tabs.forEach { cat ->
+                FilterChip(selected = selected == cat, onClick = { selected = cat },
+                    label = { Text(chipLabel(cat.label, unreadIn(conversations, cat))) })
             }
-            if (searching) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
-                placeholder = { Text("Search messages") }, shape = CircleShape, singleLine = true)
-            Card(Modifier.fillMaxWidth().padding(vertical = 16.dp), shape = RoundedCornerShape(28.dp)) {
-                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    FlowerBadge(Icons.Rounded.ChatBubble, size = 72.dp)
-                    listOf(inbox.size to "chats", unreadIn(conversations, null) to "unread").forEach { (n, label) ->
-                        Column(Modifier.weight(1f)) {
-                            Text("$n", style = MaterialTheme.typography.headlineLarge)
-                            Text(label, color = c0.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-            TodayStrip(today)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("All", selected == null && !unreadOnly) { selected = null; unreadOnly = false }
-                Pill("Unread", unreadOnly) { unreadOnly = !unreadOnly }
-                tabs.forEach { cat -> Pill(chipLabel(cat.label, unreadIn(conversations, cat)), selected == cat) { selected = cat } }
-                if (spamCount > 0) Pill("Spam $spamCount", false, onOpenSpam)
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("categories", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { allCategories = !allCategories }) { Text(if (allCategories) "see less" else "see all") }
-            }
-            val shownCats = if (allCategories) tabs
-                else listOf(Category.TRAVEL, Category.TRANSACTIONS, Category.BILLS, Category.OTP)
-            shownCats.chunked(2).forEach { pair ->
-                Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { cat ->
-                        val (icon, color) = look(cat)
-                        Card(onClick = { selected = cat }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(24.dp)) {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                FlowerBadge(icon, color, 48.dp, Color(0xFF15302D))
-                                Column(Modifier.padding(start = 10.dp)) {
-                                    Text(cat.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                                    Text("${inbox.count { it.category == cat }} chats", style = MaterialTheme.typography.bodySmall, color = c0.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-            Text("recent messages", Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
-        items(visible, key = { it.threadId }) { c ->
-            val (icon, color) = look(c.category)
-            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), shape = RoundedCornerShape(24.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            FilterChip(selected = unreadOnly, onClick = { unreadOnly = !unreadOnly }, label = { Text("Unread") })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (spamCount > 0) TextButton(onClick = onOpenSpam) { Text("Spam $spamCount") }
+                TextButton(onClick = onMarkAllRead) { Text("Mark all read") }
+            }
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(visible, key = { it.threadId }) { c ->
                 Box {
                     Row(Modifier.fillMaxWidth()
                         .combinedClickable(onClick = { onOpen(c) }, onLongClick = { menuFor = c.threadId })
-                        .padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FlowerBadge(icon, color, 48.dp, Color(0xFF15302D))
-                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center) {
+                            Text(c.name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "#",
+                                color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
                             Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1,
                                 fontWeight = if (c.unread > 0) FontWeight.Bold else FontWeight.SemiBold)
                             Text(c.snippet, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, color = c0.onSurfaceVariant)
+                                overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        Spacer(Modifier.width(8.dp))
                         Column(horizontalAlignment = Alignment.End) {
                             Text(DateUtils.getRelativeTimeSpanString(c.date, System.currentTimeMillis(),
                                 DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString(),
-                                style = MaterialTheme.typography.bodySmall, color = c0.onSurfaceVariant)
-                            if (c.unread > 0) Box(Modifier.padding(top = 4.dp).size(10.dp).clip(CircleShape).background(c0.primary))
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (c.unread > 0) Box(Modifier.padding(top = 4.dp).size(10.dp).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary))
                         }
                     }
                     DropdownMenu(expanded = menuFor == c.threadId, onDismissRequest = { menuFor = null }) {
                         tabs.forEach { cat ->
-                            DropdownMenuItem(text = { Text("Move to ${cat.label}") }, onClick = { onMove(c, cat); menuFor = null })
+                            DropdownMenuItem(text = { Text("Move to ${cat.label}") },
+                                onClick = { onMove(c, cat); menuFor = null })
                         }
-                        DropdownMenuItem(text = { Text("Report spam") }, onClick = { onReportSpam(c); menuFor = null })
+                        DropdownMenuItem(text = { Text("Report spam") },
+                            onClick = { onReportSpam(c); menuFor = null })
                     }
                 }
             }
@@ -195,10 +150,13 @@ fun ThreadScreen(
     val listState = rememberLazyListState()
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) listState.scrollToItem(messages.lastIndex) }
     Column(Modifier.fillMaxSize().imePadding()) {
-        BackHeader(title, onBack)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("Back") }
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = listState,
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(messages, key = { it.id }) { m ->
+            itemsIndexed(messages, key = { i, m -> "$i:${m.id}" }) { _, m ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.outgoing) Arrangement.End else Arrangement.Start) {
                     Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
                         m.attachments.forEach { a ->
@@ -225,17 +183,17 @@ fun ThreadScreen(
             }
         }
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {
+            TextButton(onClick = {
                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }) { Icon(Icons.Rounded.AddPhotoAlternate, "Attach photo") }
+            }) { Text("+") }
             OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), placeholder = { Text("Message") },
                 shape = RoundedCornerShape(24.dp), maxLines = 4)
             Spacer(Modifier.width(8.dp))
-            FilledIconButton(modifier = Modifier.size(52.dp), onClick = {
+            Button(onClick = {
                 val a = attachment
                 if (a != null) { onSendMms(draft.trim(), a); attachment = null; draft = "" }
                 else if (draft.isNotBlank()) { onSend(draft.trim()); draft = "" }
-            }) { Icon(Icons.AutoMirrored.Rounded.Send, "Send") }
+            }) { Text("Send") }
         }
     }
 }

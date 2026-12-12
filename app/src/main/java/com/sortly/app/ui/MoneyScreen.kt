@@ -1,17 +1,5 @@
 package com.sortly.app.ui
 
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.*
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,29 +39,25 @@ fun MoneyScreen(summary: MonthSummary, canGoNext: Boolean, onPrevious: () -> Uni
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
-            Title("Money")
+            Text("Money", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Pill("\u2039 Previous", false, onPrevious)
+                TextButton(onClick = onPrevious) { Text("\u2039 Previous") }
                 Text("$monthName ${summary.month.year}", style = MaterialTheme.typography.titleMedium)
-                if (canGoNext) Pill("Next \u203A", false, onNext) else Spacer(Modifier.width(80.dp))
+                TextButton(onClick = onNext, enabled = canGoNext) { Text("Next \u203A") }
             }
         }
         item {
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp)) {
-                Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    listOf(
-                        Triple(Icons.Rounded.AccountBalanceWallet, "Spent", summary.spent),
-                        Triple(Icons.Rounded.CurrencyRupee, "Received", summary.received),
-                    ).forEach { (icon, label, value) ->
-                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                            FlowerBadge(icon, size = 52.dp)
-                            Column(Modifier.padding(start = 10.dp)) {
-                                Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(AmountFormat.rupees(value), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            }
-                        }
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                Row(Modifier.padding(20.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Spent", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(AmountFormat.rupees(summary.spent), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Received", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(AmountFormat.rupees(summary.received), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -97,7 +81,7 @@ fun MoneyScreen(summary: MonthSummary, canGoNext: Boolean, onPrevious: () -> Uni
         }
         item { Text("Recent", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         if (summary.recent.isEmpty()) {
-            item { EmptyState(Icons.Rounded.Receipt, "Nothing to show here", "No bank messages found for this month.") }
+            item { Text("No bank messages found for this month.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         items(summary.recent) { t ->
             val sign = if (t.direction == SpendDirection.DEBIT) "-" else "+"

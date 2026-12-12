@@ -1,19 +1,5 @@
 package com.sortly.app
 
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.*
-import androidx.compose.material3.*
-import androidx.compose.ui.*
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
-import androidx.activity.enableEdgeToEdge
-import com.sortly.app.ui.FloatingBar
 import android.Manifest
 import android.app.role.RoleManager
 import android.content.Context
@@ -31,7 +17,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -88,17 +84,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
         val previousCrash = CrashLog.read(this)
         CrashLog.install(this)
         incoming = addressFrom(intent)
+        val prefs = getSharedPreferences("ui", Context.MODE_PRIVATE)
         setContent {
-            SortlyTheme {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            val system = isSystemInDarkTheme()
+            var dark by remember { mutableStateOf(if (prefs.contains("dark")) prefs.getBoolean("dark", system) else system) }
+            SortlyTheme(dark) {
+                Surface(Modifier.fillMaxSize().statusBarsPadding(), color = MaterialTheme.colorScheme.background) {
                     var crash by remember { mutableStateOf(previousCrash) }
                     val report = crash
-                    if (report != null) Box(Modifier.systemBarsPadding()) { CrashScreen(report) { CrashLog.clear(this@MainActivity); crash = null } }
-                    else App(incoming) { incoming = null }
+                    if (report != null) CrashScreen(report) { CrashLog.clear(this@MainActivity); crash = null }
+                    else App(incoming, dark, onToggleDark = { dark = !dark; prefs.edit().putBoolean("dark", dark).apply() }) { incoming = null }
                 }
             }
         }
@@ -115,7 +113,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun App(incoming: String?, onConsumed: () -> Unit) {
+private fun App(incoming: String?, dark: Boolean, onToggleDark: () -> Unit, onConsumed: () -> Unit) {
     val ctx = LocalContext.current
     var ready by remember { mutableStateOf(isReady(ctx)) }
 
@@ -128,7 +126,7 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
         else ready = isReady(ctx)
     }
 
-    if (!ready) { Box(Modifier.systemBarsPadding()) { SetupScreen { permLauncher.launch(PERMISSIONS) } }; return }
+    if (!ready) { SetupScreen { permLauncher.launch(PERMISSIONS) }; return }
 
     val repo = remember { SmsRepository(ctx.applicationContext) }
     val db = remember { SortlyDatabase.get(ctx.applicationContext) }
@@ -202,8 +200,15 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
     val current = open
     val trip = tripId?.let { id -> reminders.firstOrNull { it.id == id } }
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).statusBarsPadding()
-            .then(if (current != null || trip != null) Modifier.navigationBarsPadding() else Modifier)) {
+        if (current == null && trip == null) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Sortly", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary)
+                TextButton(onClick = onToggleDark) { Text(if (dark) "\u2600" else "\u263E", fontSize = 24.sp) }
+            }
+        }
+        Box(Modifier.weight(1f)) {
             when {
                 trip != null -> TripScreen(
                     trip = trip,
@@ -274,11 +279,24 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
             }
         }
         if (current == null && trip == null) {
-            FloatingBar(
-                listOf(Icons.Rounded.ChatBubble to "Messages", Icons.Rounded.Alarm to "Reminders",
-                    Icons.Rounded.CurrencyRupee to "Money", Icons.Rounded.Download to "Backup"),
-                tab.ordinal,
-            ) { tab = HomeTab.entries[it] }
+            NavigationBar {
+                NavigationBarItem(
+                    selected = tab == HomeTab.MESSAGES, onClick = { tab = HomeTab.MESSAGES },
+                    icon = { Text("\u2709") }, label = { Text("Messages") },
+                )
+                NavigationBarItem(
+                    selected = tab == HomeTab.REMINDERS, onClick = { tab = HomeTab.REMINDERS },
+                    icon = { Text("\u23F0") }, label = { Text("Reminders") },
+                )
+                NavigationBarItem(
+                    selected = tab == HomeTab.MONEY, onClick = { tab = HomeTab.MONEY },
+                    icon = { Text("\u20B9") }, label = { Text("Money") },
+                )
+                NavigationBarItem(
+                    selected = tab == HomeTab.BACKUP, onClick = { tab = HomeTab.BACKUP },
+                    icon = { Text("\u2193") }, label = { Text("Backup") },
+                )
+            }
         }
     }
 }

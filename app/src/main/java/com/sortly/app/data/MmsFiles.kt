@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import java.io.File
 
+/** Scratch files the system MMS service reads (send) or writes (download) through our FileProvider. */
 object MmsFiles {
     private val SYSTEM_PACKAGES = listOf("com.android.phone", "com.android.mms.service")
 

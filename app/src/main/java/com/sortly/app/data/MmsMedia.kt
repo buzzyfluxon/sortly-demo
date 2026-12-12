@@ -8,6 +8,7 @@ import android.media.ExifInterface
 import android.net.Uri
 import java.io.ByteArrayOutputStream
 
+/** Prepares attachments so carriers accept them: images are shrunk to roughly 300 KB. */
 object MmsMedia {
     const val MAX_IMAGE_BYTES = 300 * 1024
     const val MAX_OTHER_BYTES = 1_000_000

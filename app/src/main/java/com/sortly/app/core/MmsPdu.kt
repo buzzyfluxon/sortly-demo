@@ -72,7 +72,7 @@ object MmsPdu {
         3 to "us-ascii", 4 to "iso-8859-1", 106 to "utf-8", 1013 to "utf-16be", 1014 to "utf-16le", 1015 to "utf-16",
     )
 
-
+    // ---------- parsing ----------
 
     private class Reader(val b: ByteArray, var pos: Int = 0, val end: Int = b.size) {
         fun has() = pos < end
@@ -132,7 +132,7 @@ object MmsPdu {
                 val len = valueLength()
                 if (len == 0) return ""
                 val stop = pos + len
-
+                // charset (integer) precedes the text
                 val save = pos
                 if (has()) { val c = peek(); if (c >= 0x80) pos++ else if (c in 1..30) { pos++; pos += c } }
                 val text = if (pos < stop) textString() else { pos = save; textString() }
@@ -274,7 +274,7 @@ object MmsPdu {
         return parts
     }
 
-
+    // ---------- building (m-send-req) ----------
 
     private fun ByteArrayOutputStream.uintvar(value: Int) {
         val groups = ArrayList<Int>()
@@ -319,6 +319,7 @@ object MmsPdu {
         return out.toByteArray()
     }
 
+    /** text and media are both optional (at least one expected). Returns the full PDU. */
     fun buildSendReq(to: String, transactionId: String, text: String?, media: ByteArray?, mediaType: String?): ByteArray {
         val hasText = !text.isNullOrEmpty()
         val mediaName = media?.let { "attachment." + (mediaType?.substringAfter('/')?.substringBefore(';')?.replace("jpeg", "jpg") ?: "bin") }
@@ -336,13 +337,13 @@ object MmsPdu {
         val pdu = ByteArrayOutputStream()
         pdu.write(H_MESSAGE_TYPE); pdu.write(TYPE_SEND_REQ)
         pdu.write(H_TRANSACTION_ID); pdu.text(transactionId)
-        pdu.write(0x8D); pdu.write(0x92)
-        pdu.write(H_FROM); pdu.write(0x01); pdu.write(0x81)
+        pdu.write(0x8D); pdu.write(0x92) // MMS version 1.2
+        pdu.write(H_FROM); pdu.write(0x01); pdu.write(0x81) // insert-address-token
         val recipient = if (to.contains('@')) to else "$to/TYPE=PLMN"
         pdu.write(H_TO); pdu.text(recipient)
-        pdu.write(0x90); pdu.write(0x81)
-        pdu.write(0x86); pdu.write(0x81)
-        pdu.write(H_CONTENT_TYPE); pdu.write(0xB3)
+        pdu.write(0x90); pdu.write(0x81) // read report: no
+        pdu.write(0x86); pdu.write(0x81) // delivery report: no
+        pdu.write(H_CONTENT_TYPE); pdu.write(0xB3) // multipart.related, must be the last header
         pdu.write(body.toByteArray())
         return pdu.toByteArray()
     }
