@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
 import android.widget.Toast
+import androidx.core.app.RemoteInput
 import com.sortly.app.Notifier
 import com.sortly.app.data.SmsRepository
 
@@ -25,9 +26,30 @@ class OtpActionReceiver : BroadcastReceiver() {
                     try { SmsRepository(ctx.applicationContext).markReadByAddress(address) } finally { pending.finish() }
                 }.start()
             }
+            Notifier.ACTION_REPLY -> {
+                reply(ctx, intent, id)
+                return
+            }
             else -> return
         }
         ctx.getSystemService(NotificationManager::class.java).cancel(id)
+    }
+
+    private fun reply(ctx: Context, intent: Intent, id: Int) {
+        val address = intent.getStringExtra(Notifier.EXTRA_ADDRESS) ?: return
+        val text = RemoteInput.getResultsFromIntent(intent)
+            ?.getCharSequence(Notifier.KEY_REPLY)?.toString()?.trim().orEmpty()
+        if (text.isEmpty()) return
+        val pending = goAsync()
+        Thread {
+            try {
+                val app = ctx.applicationContext
+                val repo = SmsRepository(app)
+                val sent = runCatching { repo.send(address, text) }.isSuccess
+                if (sent) runCatching { repo.markReadByAddress(address) }
+                Notifier.showReplyResult(app, id, address, sent)
+            } finally { pending.finish() }
+        }.start()
     }
 
     private fun copy(ctx: Context, code: String) {

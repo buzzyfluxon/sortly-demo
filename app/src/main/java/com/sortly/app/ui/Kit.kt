@@ -1,5 +1,11 @@
 package com.sortly.app.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -50,7 +56,8 @@ fun Title(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    Surface(onClick = onClick, modifier = Modifier.pressScale(), shape = CircleShape, color = if (selected) c.primary else c.surfaceVariant) {
+    val fill by animateColorAsState(if (selected) c.primary else c.surfaceVariant, label = "pill")
+    Surface(onClick = onClick, modifier = Modifier.pressScale(), shape = CircleShape, color = fill) {
         Text(label, Modifier.padding(horizontal = 20.dp, vertical = 11.dp),
             color = if (selected) c.onPrimary else c.onSurface, style = MaterialTheme.typography.labelLarge)
     }
@@ -73,11 +80,14 @@ fun FloatingBar(items: List<Pair<ImageVector, String>>, selected: Int, onSelect:
         .shadow(12.dp, RoundedCornerShape(32.dp)).background(c.surface).padding(8.dp)) {
         items.forEachIndexed { i, (icon, label) ->
             val on = i == selected
+            val fill by animateColorAsState(if (on) c.surfaceVariant else Color.Transparent, label = "tab")
+            val pad by animateDpAsState(if (on) 18.dp else 8.dp, spring(dampingRatio = 0.55f), label = "width")
+            val lift by animateFloatAsState(if (on) 1.15f else 1f, spring(dampingRatio = 0.4f), label = "icon")
             Column(Modifier.weight(1f).pressScale().clip(RoundedCornerShape(24.dp)).clickable { onSelect(i) }.padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.clip(CircleShape).background(if (on) c.surfaceVariant else Color.Transparent)
-                    .padding(horizontal = 14.dp, vertical = 4.dp)) {
-                    Icon(icon, null, tint = if (on) c.primary else c.onSurfaceVariant)
+                Box(Modifier.clip(CircleShape).background(fill)
+                    .padding(horizontal = pad, vertical = 4.dp)) {
+                    Icon(icon, null, Modifier.graphicsLayer { scaleX = lift; scaleY = lift }, tint = if (on) c.primary else c.onSurfaceVariant)
                 }
                 Text(label, style = MaterialTheme.typography.labelMedium, color = if (on) c.primary else c.onSurfaceVariant)
             }

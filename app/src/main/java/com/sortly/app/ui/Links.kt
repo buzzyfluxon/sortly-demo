@@ -9,6 +9,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 
+private val phone = Regex("(?<![\\w.])(?:(?:\\+91[- ]?)?[6-9]\\d{9}|1800[- ]?\\d{3}[- ]?\\d{3,4})(?![\\w.])")
+
+private val upi = Regex("(?i)\\bupi://pay\\S+")
+
 private val link = Regex("(?i)\\b(https?://\\S+|www\\.\\S+|[a-z0-9-]+\\.(in|com|ly|io|co|gl)/\\S+)")
 
 fun guardPrefs(ctx: Context) = ctx.getSharedPreferences("guard", Context.MODE_PRIVATE)
@@ -18,7 +22,7 @@ fun Links(body: String, known: Boolean) {
     val ctx = LocalContext.current
     var pending by remember { mutableStateOf<String?>(null) }
     val open = { url: String ->
-        val full = if (url.startsWith("http", ignoreCase = true)) url else "https://$url"
+        val full = if (url.startsWith("http", ignoreCase = true) || url.startsWith("upi:", ignoreCase = true)) url else "https://$url"
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(full))) }
         pending = null
     }
@@ -26,6 +30,16 @@ fun Links(body: String, known: Boolean) {
         TextButton(onClick = { if (!known && guardPrefs(ctx).getBoolean("warn", true)) pending = url else open(url) }) {
             Text("Open link")
         }
+    }
+    upi.findAll(body).map { it.value.trimEnd('.', ',', ')') }.distinct().forEach { url ->
+        TextButton(onClick = { if (!known && guardPrefs(ctx).getBoolean("warn", true)) pending = url else open(url) }) {
+            Text("Pay with UPI")
+        }
+    }
+    phone.findAll(body).map { it.value }.distinct().forEach { number ->
+        TextButton(onClick = {
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))) }
+        }) { Text("Call $number") }
     }
     pending?.let { url ->
         AlertDialog(

@@ -1,5 +1,9 @@
 package com.sortly.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -82,6 +86,8 @@ fun MoneyScreen(summary: MonthSummary, canGoNext: Boolean, onPrevious: () -> Uni
             item { Text("Where it went", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             val largest = summary.topMerchants.first().total
             items(summary.topMerchants, key = { it.merchant }) { m ->
+                val grow = remember(m.merchant) { Animatable(0f) }
+                LaunchedEffect(m.total) { grow.animateTo((m.total / largest).toFloat().coerceIn(0.02f, 1f), tween(600)) }
                 Column {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(m.merchant, style = MaterialTheme.typography.bodyLarge)
@@ -89,7 +95,7 @@ fun MoneyScreen(summary: MonthSummary, canGoNext: Boolean, onPrevious: () -> Uni
                     }
                     Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(8.dp).clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceVariant)) {
-                        Box(Modifier.fillMaxWidth((m.total / largest).toFloat().coerceIn(0.02f, 1f)).height(8.dp)
+                        Box(Modifier.fillMaxWidth(grow.value).height(8.dp)
                             .clip(CircleShape).background(MaterialTheme.colorScheme.primary))
                     }
                 }

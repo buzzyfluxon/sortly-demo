@@ -1,22 +1,25 @@
 package com.sortly.app.ui
 
-import android.content.*
+import android.content.Context
+import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.*
+import androidx.compose.ui.unit.dp
 
 val LocalTheme = compositionLocalOf<Pair<Boolean?, (Boolean?) -> Unit>> { null to {} }
+val LocalOpenSettings = compositionLocalOf<() -> Unit> { {} }
 
 fun Context.openSettings(action: String) {
     runCatching {
@@ -24,27 +27,57 @@ fun Context.openSettings(action: String) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsButton() {
-    var open by remember { mutableStateOf(false) }
-    IconButton(onClick = { open = true }, modifier = Modifier.pressScale()) { Icon(Icons.Rounded.Settings, "Settings") }
-    if (!open) return
+    val open = LocalOpenSettings.current
+    IconButton(onClick = open, modifier = Modifier.pressScale()) { Icon(Icons.Rounded.Settings, "Settings") }
+}
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val (chosen, choose) = LocalTheme.current
-    ModalBottomSheet(onDismissRequest = { open = false }) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Title("Settings")
-            Text("Theme", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("System" to null, "Light" to false, "Dark" to true).forEach { (label, value) ->
-                    Pill(label, chosen == value) { choose(value) }
+    var warn by remember { mutableStateOf(guardPrefs(ctx).getBoolean("warn", true)) }
+    Column(Modifier.fillMaxSize()) {
+        BackHeader("Settings", onBack)
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Section("Appearance") {
+                Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("System" to null, "Light" to false, "Dark" to true).forEach { (label, value) ->
+                        Pill(label, chosen == value) { choose(value) }
+                    }
                 }
             }
-            LockSetting()
-            WideButton("Default SMS app", Icons.Rounded.ChatBubble, { ctx.openSettings(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS) }, true)
-            WideButton("Notifications", Icons.Rounded.Notifications, { ctx.openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS) }, true)
-            WideButton("Battery settings", Icons.Rounded.BatteryFull, { ctx.openSettings(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) }, true)
+            Section("Privacy and safety") {
+                LockSetting()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Warn before opening links", Modifier.weight(1f))
+                    Switch(warn, { warn = it; guardPrefs(ctx).edit().putBoolean("warn", it).apply() })
+                }
+            }
+            Section("Messages and system") {
+                Entry("Default SMS app", Icons.Rounded.ChatBubble) { ctx.openSettings(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS) }
+                Entry("Notifications", Icons.Rounded.Notifications) { ctx.openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS) }
+                Entry("Battery settings", Icons.Rounded.BatteryFull) { ctx.openSettings(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) }
+            }
         }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary)
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), content = content)
+    }
+}
+
+@Composable
+private fun Entry(label: String, icon: ImageVector, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Icon(icon, null)
+        Text(label, Modifier.weight(1f).padding(start = 12.dp), color = MaterialTheme.colorScheme.onSurface)
+        Icon(Icons.Rounded.ChevronRight, null)
     }
 }

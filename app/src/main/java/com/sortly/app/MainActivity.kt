@@ -1,5 +1,6 @@
 package com.sortly.app
 
+import com.sortly.app.ui.enter
 import com.sortly.app.ui.AppLock
 import com.sortly.app.ui.GuardScreen
 import com.sortly.app.ui.LocalTheme
@@ -66,6 +67,9 @@ import com.sortly.app.ui.BackupScreen
 import com.sortly.app.ui.CrashScreen
 import com.sortly.app.ui.ConversationListScreen
 import com.sortly.app.ui.MoneyScreen
+import com.sortly.app.ui.NewMessageScreen
+import com.sortly.app.ui.SettingsScreen
+import com.sortly.app.ui.LocalOpenSettings
 import com.sortly.app.ui.RemindersScreen
 import com.sortly.app.ui.SetupScreen
 import com.sortly.app.ui.SpamScreen
@@ -91,14 +95,14 @@ private fun isReady(ctx: Context): Boolean =
 private enum class HomeTab { MESSAGES, REMINDERS, MONEY, GUARD, BACKUP }
 
 class MainActivity : ComponentActivity() {
-    private var incoming by mutableStateOf<String?>(null)
+    private var incoming by mutableStateOf<Incoming?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val previousCrash = CrashLog.read(this)
         CrashLog.install(this)
-        incoming = addressFrom(intent)
+        incoming = incomingFrom(intent)
         setContent {
             val prefs = remember { getSharedPreferences("appearance", MODE_PRIVATE) }
             var chosen by remember { mutableStateOf(if (prefs.contains("dark")) prefs.getBoolean("dark", false) else null) }
@@ -125,16 +129,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        incoming = addressFrom(intent)
+        incoming = incomingFrom(intent)
     }
 
-    private fun addressFrom(i: Intent?): String? =
-        i?.data?.takeIf { it.scheme in listOf("sms", "smsto", "mms", "mmsto") }
-            ?.schemeSpecificPart?.substringBefore('?')
+    private fun incomingFrom(i: Intent?): Incoming? {
+        val address = i?.data?.takeIf { it.scheme in listOf("sms", "smsto", "mms", "mmsto") }
+            ?.schemeSpecificPart?.substringBefore('?').orEmpty()
+        val body = i?.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        return if (address.isBlank() && body.isBlank()) null else Incoming(address, body)
+    }
 }
 
+private data class Incoming(val address: String, val body: String)
+
 @Composable
-private fun App(incoming: String?, onConsumed: () -> Unit) {
+private fun App(incoming: Incoming?, onConsumed: () -> Unit) {
     val ctx = LocalContext.current
     var ready by remember { mutableStateOf(isReady(ctx)) }
 
@@ -178,6 +187,9 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
             }
         }
     }
+    var composing by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var draftText by remember { mutableStateOf("") }
     var spamOpen by remember { mutableStateOf(false) }
     var tripId by remember { mutableStateOf<Long?>(null) }
     var tripUpdates by remember { mutableStateOf<List<ItemUpdateEntity>>(emptyList()) }
@@ -216,12 +228,20 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
         messages = withContext(Dispatchers.IO) { repo.markRead(o.first); repo.messages(o.first) }
     }
     LaunchedEffect(incoming) {
-        val a = incoming ?: return@LaunchedEffect
+        val request = incoming ?: return@LaunchedEffect
+        draftText = request.body
+        settingsOpen = false
+        tripId = null
+        val a = request.address
+        if (a.isBlank()) { open = null; composing = true; onConsumed(); return@LaunchedEffect }
+        composing = false
         val tid = withContext(Dispatchers.IO) { Telephony.Threads.getOrCreateThreadId(ctx, a) }
         address = a; open = tid to a; onConsumed()
     }
     BackHandler(spamOpen) { spamOpen = false }
-    BackHandler(open != null) { open = null }
+    BackHandler(open != null) { open = null; draftText = "" }
+    BackHandler(composing) { composing = false; draftText = "" }
+    BackHandler(settingsOpen) { settingsOpen = false }
     BackHandler(tripId != null) { tripId = null }
 
     val setup = remember { ctx.getSharedPreferences("setup", android.content.Context.MODE_PRIVATE) }
@@ -238,10 +258,21 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
 
     val current = open
     val trip = tripId?.let { id -> reminders.firstOrNull { it.id == id } }
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).statusBarsPadding()
-            .then(if (current != null || trip != null) Modifier.navigationBarsPadding() else Modifier)) {
+    CompositionLocalProvider(LocalOpenSettings provides { settingsOpen = true }) { Column(Modifier.fillMaxSize()) {
+        val screen = listOf(tab, open?.first, trip?.id, composing, settingsOpen, spamOpen)
+        Box(Modifier.weight(1f).statusBarsPadding().enter(screen)
+            .then(if (current != null || trip != null || composing || settingsOpen) Modifier.navigationBarsPadding() else Modifier)) {
             when {
+                settingsOpen -> SettingsScreen { settingsOpen = false }
+                composing -> NewMessageScreen(onPick = { number, name ->
+                    scope.launch {
+                        val tid = withContext(Dispatchers.IO) { Telephony.Threads.getOrCreateThreadId(ctx, number) }
+                        messages = emptyList()
+                        address = number
+                        open = tid to name
+                        composing = false
+                    }
+                }, onBack = { composing = false; draftText = "" })
                 trip != null -> TripScreen(
                     trip = trip,
                     updates = tripUpdates,
@@ -259,14 +290,18 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
                     },
                 )
                 current != null -> ThreadScreen(current.second, messages, onSend = { text ->
-                    scope.launch(Dispatchers.IO) { repo.send(address, text) }
+                    scope.launch(Dispatchers.IO) { runCatching { repo.send(address, text) }; tick++ }
                 }, onSendMms = { text, file ->
                     scope.launch {
                         val result = withContext(Dispatchers.IO) { repo.sendMms(address, text, file) }
                         result.onFailure { Toast.makeText(ctx, it.message ?: "Could not send MMS", Toast.LENGTH_LONG).show() }
                         tick++
                     }
-                }, onBack = { open = null }, known = current.second != address)
+                }, onBack = { open = null; draftText = "" }, known = current.second != address, initialDraft = draftText, address = address, onForward = { text ->
+                    draftText = text
+                    open = null
+                    composing = true
+                })
                 spamOpen -> SpamScreen(
                     conversations = spam,
                     onOpen = { c -> address = c.address; open = c.threadId to c.name },
@@ -312,8 +347,17 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
                     onDelete = { c -> scope.launch(Dispatchers.IO) { repo.delete(c.threadId); tick++ } },
                 )
             }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = tab == HomeTab.MESSAGES && current == null && trip == null && !spamOpen && !composing && !settingsOpen,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+                enter = androidx.compose.animation.scaleIn(),
+                exit = androidx.compose.animation.scaleOut(),
+            ) {
+                ExtendedFloatingActionButton(onClick = { draftText = ""; composing = true },
+                    icon = { Icon(Icons.Rounded.Edit, null) }, text = { Text("New chat") })
+            }
         }
-        if (current == null && trip == null) {
+        if (current == null && trip == null && !composing && !settingsOpen) {
             FloatingBar(
                 listOf(Icons.Rounded.ChatBubble to "Messages", Icons.Rounded.Alarm to "Reminders",
                     Icons.Rounded.CurrencyRupee to "Money", Icons.Rounded.VerifiedUser to "Guard",
@@ -321,5 +365,5 @@ private fun App(incoming: String?, onConsumed: () -> Unit) {
                 tab.ordinal,
             ) { tab = HomeTab.entries[it] }
         }
-    }
+    } }
 }

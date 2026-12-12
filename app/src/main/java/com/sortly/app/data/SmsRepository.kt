@@ -1,10 +1,11 @@
 package com.sortly.app.data
 
+import android.app.PendingIntent
+import android.content.Intent
+import com.sortly.app.receivers.SmsSentReceiver
 import android.content.ContentUris
 import android.content.ContentValues
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Telephony
@@ -112,7 +113,9 @@ class SmsRepository(private val ctx: Context) {
         cr.query(Telephony.Sms.CONTENT_URI, projection, "thread_id = ?", arrayOf(threadId.toString()), "date ASC")?.use { c ->
             while (c.moveToNext()) {
                 out += Message(c.getLong(0), c.getString(1) ?: "", c.getLong(2),
-                    outgoing = c.getInt(3) != Telephony.Sms.MESSAGE_TYPE_INBOX)
+                    outgoing = c.getInt(3) != Telephony.Sms.MESSAGE_TYPE_INBOX,
+                    sending = c.getInt(3) == Telephony.Sms.MESSAGE_TYPE_OUTBOX,
+                    failed = c.getInt(3) == Telephony.Sms.MESSAGE_TYPE_FAILED)
             }
         }
         val projectionMms = arrayOf(Telephony.Mms._ID, Telephony.Mms.DATE, Telephony.Mms.MESSAGE_BOX)
@@ -129,6 +132,22 @@ class SmsRepository(private val ctx: Context) {
         return out
     }
 
+    fun search(query: String): Map<Long, String> {
+        val found = LinkedHashMap<Long, String>()
+        val pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        cr.query(Telephony.Sms.CONTENT_URI, arrayOf(Telephony.Sms.THREAD_ID, Telephony.Sms.BODY),
+            "${Telephony.Sms.BODY} LIKE ? ESCAPE '\\'", arrayOf(pattern), "date DESC")?.use { c ->
+            while (c.moveToNext()) found.getOrPut(c.getLong(0)) { c.getString(1) ?: "" }
+        }
+        return found
+    }
+
+    fun deleteMessage(id: Long) {
+        val uri = if (id > 0) ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, id)
+            else ContentUris.withAppendedId(Telephony.Mms.CONTENT_URI, -id)
+        cr.delete(uri, null, null)
+    }
+
     fun delete(threadId: Long) {
         val args = arrayOf(threadId.toString())
         cr.delete(Telephony.Sms.CONTENT_URI, "thread_id = ?", args)
@@ -142,13 +161,29 @@ class SmsRepository(private val ctx: Context) {
     }
 
     fun send(address: String, body: String) {
-        val sms = smsManager()
-        sms.sendMultipartTextMessage(address, null, sms.divideMessage(body), null, null)
+        val chosen = SimChoice.get(ctx, address)
         val v = ContentValues().apply {
+            if (chosen != null) put(Telephony.Sms.SUBSCRIPTION_ID, chosen)
             put(Telephony.Sms.ADDRESS, address); put(Telephony.Sms.BODY, body)
             put(Telephony.Sms.DATE, System.currentTimeMillis()); put(Telephony.Sms.READ, 1)
+            put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_OUTBOX)
         }
-        cr.insert(Telephony.Sms.Sent.CONTENT_URI, v)
+        val uri = cr.insert(Telephony.Sms.CONTENT_URI, v) ?: error("Could not save message")
+        runCatching {
+            @Suppress("DEPRECATION")
+            val sms = if (chosen == null) smsManager()
+                else if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java).createForSubscriptionId(chosen)
+                else SmsManager.getSmsManagerForSubscriptionId(chosen)
+            val parts = sms.divideMessage(body)
+            val callbacks = ArrayList(parts.indices.map { index ->
+                val intent = Intent(ctx, SmsSentReceiver::class.java).setData(uri)
+                    .putExtra(SmsSentReceiver.EXTRA_LAST, index == parts.lastIndex)
+                PendingIntent.getBroadcast(ctx, index, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            })
+            sms.sendMultipartTextMessage(address, null, parts, callbacks, null)
+        }.onFailure {
+            cr.update(uri, ContentValues().apply { put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_FAILED) }, null, null)
+        }.getOrThrow()
     }
 
     fun sendMms(address: String, text: String, attachment: Uri?): Result<Unit> = runCatching {

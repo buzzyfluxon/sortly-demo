@@ -1,5 +1,14 @@
 package com.sortly.app.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.sortly.app.data.SmsRepository
 import com.sortly.app.core.OtpExtractor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.*
@@ -70,6 +79,7 @@ fun ConversationListScreen(
     onMarkRead: (Conversation) -> Unit = {},
     onDelete: (Conversation) -> Unit = {},
 ) {
+    val appContext = LocalContext.current.applicationContext
     val pinStore = LocalContext.current.getSharedPreferences("pins", android.content.Context.MODE_PRIVATE)
     var pins by remember { mutableStateOf(pinStore.getStringSet("ids", emptySet())!!.toSet()) }
     var deleting by remember { mutableStateOf<Conversation?>(null) }
@@ -88,13 +98,18 @@ fun ConversationListScreen(
     var selected by remember { mutableStateOf<Category?>(null) }
     var unreadOnly by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<Long?>(null) }
+    var found by remember { mutableStateOf(emptyMap<Long, String>()) }
+    LaunchedEffect(query, conversations) {
+        found = if (query.length < 2) emptyMap()
+            else withContext(Dispatchers.IO) { runCatching { SmsRepository(appContext).search(query) }.getOrDefault(emptyMap()) }
+    }
     val c0 = MaterialTheme.colorScheme
     val tabs = remember { Category.entries.filter { it != Category.SPAM } }
     val inbox = conversations.filter { it.category != Category.SPAM }
-    val visible = remember(conversations, selected, unreadOnly, query, pins) { inbox.filter { c ->
+    val visible = remember(conversations, selected, unreadOnly, query, pins, found) { inbox.filter { c ->
         (selected == null || c.category == selected) &&
             (!unreadOnly || c.unread > 0) &&
-            (query.isBlank() || c.name.contains(query, ignoreCase = true) || c.snippet.contains(query, ignoreCase = true))
+            (query.isBlank() || c.name.contains(query, ignoreCase = true) || c.snippet.contains(query, ignoreCase = true) || c.threadId in found)
     }.sortedByDescending { it.threadId.toString() in pins } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
@@ -107,8 +122,10 @@ fun ConversationListScreen(
                 SettingsButton()
                 IconButton(onClick = onMarkAllRead) { Icon(Icons.Rounded.DoneAll, "Mark all read") }
             }
-            if (searching) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
-                placeholder = { Text("Search messages") }, shape = CircleShape, singleLine = true)
+            androidx.compose.animation.AnimatedVisibility(searching) {
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
+                    placeholder = { Text("Search messages") }, shape = CircleShape, singleLine = true)
+            }
             Card(Modifier.fillMaxWidth().padding(vertical = 16.dp), shape = RoundedCornerShape(28.dp)) {
                 Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -134,7 +151,7 @@ fun ConversationListScreen(
             }
             val shownCats = if (allCategories) tabs
                 else listOf(Category.TRAVEL, Category.TRANSACTIONS, Category.BILLS, Category.OTP)
-            shownCats.chunked(2).forEach { pair ->
+            Column(Modifier.animateContentSize()) { shownCats.chunked(2).forEach { pair ->
                 Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { cat ->
                         val (icon, color) = look(cat)
@@ -151,11 +168,12 @@ fun ConversationListScreen(
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
+            }
             Text("recent messages", Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
         items(visible, key = { it.threadId }, contentType = { "chat" }) { c ->
             val (icon, color) = look(c.category)
-            SwipeRow({ onMarkRead(c) }, { deleting = c }) { Card(Modifier.fillMaxWidth().pressScale(), shape = RoundedCornerShape(24.dp)) {
+            Box(Modifier.animateItem()) { SwipeRow({ onMarkRead(c) }, { deleting = c }) { Card(Modifier.fillMaxWidth().pressScale(), shape = RoundedCornerShape(24.dp)) {
                 Box {
                     Row(Modifier.fillMaxWidth()
                         .combinedClickable(onClick = { onOpen(c) }, onLongClick = { menuFor = c.threadId })
@@ -164,7 +182,8 @@ fun ConversationListScreen(
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Text(if (c.threadId.toString() in pins) "\uD83D\uDCCC ${c.name}" else c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1,
                                 fontWeight = if (c.unread > 0) FontWeight.Bold else FontWeight.SemiBold)
-                            Text(c.snippet, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                            val saved = draftPrefs(appContext).getString(c.address, null)
+                            Text(found[c.threadId] ?: saved?.let { "Draft: $it" } ?: c.snippet, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, color = c0.onSurfaceVariant)
                         }
                         Column(horizontalAlignment = Alignment.End) {
@@ -187,7 +206,7 @@ fun ConversationListScreen(
                         DropdownMenuItem(text = { Text("Block sender") }, onClick = { onReportSpam(c); menuFor = null })
                     }
                 }
-            } }
+            } } }
         }
     }
 }
@@ -200,20 +219,41 @@ fun ThreadScreen(
     onSendMms: (String, Uri) -> Unit,
     onBack: () -> Unit,
     known: Boolean = false,
+    initialDraft: String = "",
+    address: String = "",
+    onForward: (String) -> Unit = {},
 ) {
-    var draft by remember { mutableStateOf("") }
+    val drafts = draftPrefs(LocalContext.current)
+    var draft by remember(address, initialDraft) {
+        mutableStateOf(initialDraft.ifEmpty { drafts.getString(address, "").orEmpty() })
+    }
+    LaunchedEffect(address, draft) {
+        drafts.edit().apply { if (draft.isBlank()) remove(address) else putString(address, draft) }.apply()
+    }
     var attachment by remember { mutableStateOf<Uri?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { attachment = it }
     val listState = rememberLazyListState()
     val context = LocalContext.current
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) listState.scrollToItem(messages.lastIndex) }
     Column(Modifier.fillMaxSize().imePadding()) {
-        BackHeader(title, onBack)
+        ThreadHeader(title, address, onBack)
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), state = listState,
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(messages, key = { it.id }) { m ->
+            itemsIndexed(messages, key = { _, it -> it.id }) { index, m ->
+                Column(Modifier.animateItem().fillMaxWidth()) {
+                val day = DateUtils.formatDateTime(context, m.date, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
+                val previous = messages.getOrNull(index - 1)?.let {
+                    DateUtils.formatDateTime(context, it.date, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
+                }
+                if (day != previous) Surface(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp),
+                    shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                    Text(day, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
+                }
                 val code = if (m.outgoing) null else OtpExtractor.extract(m.body)
-                if (code != null) Column { OtpCard(code, m.body, DateUtils.formatDateTime(context, m.date, DateUtils.FORMAT_SHOW_TIME)); Links(m.body, known) }
+                if (code != null) Column {
+                    MessageActions(m, address, onForward) { OtpCard(code, m.body, DateUtils.formatDateTime(context, m.date, DateUtils.FORMAT_SHOW_TIME)) }
+                    Links(m.body, known)
+                }
                 else
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.outgoing) Arrangement.End else Arrangement.Start) {
                     Column(horizontalAlignment = if (m.outgoing) Alignment.End else Alignment.Start) {
@@ -221,10 +261,15 @@ fun ThreadScreen(
                             Box(Modifier.padding(bottom = 4.dp)) { AttachmentView(a) }
                         }
                         if (m.body.isNotEmpty() || m.attachments.isEmpty()) {
-                            Box(Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(20.dp))
+                            MessageActions(m, address, onForward) {
+                            Box(Modifier.widthIn(max = 280.dp).animateContentSize().clip(RoundedCornerShape(
+                                topStart = 22.dp, topEnd = 22.dp,
+                                bottomStart = if (m.outgoing) 22.dp else 6.dp,
+                                bottomEnd = if (m.outgoing) 6.dp else 22.dp))
                                 .background(if (m.outgoing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
                                 .padding(horizontal = 14.dp, vertical = 10.dp)) {
                                 Text(m.body, color = if (m.outgoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                            }
                             }
                         }
                         if (!m.outgoing) Links(m.body, known)
@@ -234,7 +279,7 @@ fun ThreadScreen(
                     }
                 }
             }
-        }
+        } }
         if (attachment != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Photo attached", Modifier.weight(1f), color = MaterialTheme.colorScheme.primary)
@@ -245,10 +290,13 @@ fun ThreadScreen(
             IconButton(onClick = {
                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }) { Icon(Icons.Rounded.AddPhotoAlternate, "Attach photo") }
+            SimButton(address)
             OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), placeholder = { Text("Message") },
                 shape = RoundedCornerShape(24.dp), maxLines = 4)
             Spacer(Modifier.width(8.dp))
-            FilledIconButton(modifier = Modifier.size(52.dp), onClick = {
+            val pop by animateFloatAsState(if (draft.isBlank() && attachment == null) 0.85f else 1f,
+                spring(dampingRatio = 0.4f), label = "send")
+            FilledIconButton(modifier = Modifier.size(52.dp).graphicsLayer { scaleX = pop; scaleY = pop }, onClick = {
                 val a = attachment
                 if (a != null) { onSendMms(draft.trim(), a); attachment = null; draft = "" }
                 else if (draft.isNotBlank()) { onSend(draft.trim()); draft = "" }

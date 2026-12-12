@@ -38,6 +38,11 @@
         <activity android:name=".ComposeSmsActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SENDTO" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
@@ -64,6 +69,8 @@
                 <data android:mimeType="application/vnd.wap.mms-message" />
             </intent-filter>
         </receiver>
+
+        <receiver android:name=".receivers.SmsSentReceiver" android:exported="false" />
 
         <receiver android:name=".receivers.MmsResultReceiver" android:exported="false" />
 
